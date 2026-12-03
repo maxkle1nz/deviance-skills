@@ -9,7 +9,7 @@
 
 Packaged operating doctrine — the method an agent carries into the work.
 
-**Start here** — the 6 of 13 I reach for most: <img src="assets/deviance-prism-icon.png" height="15"> [c0ntra](claude/c0ntra/) · <img src="assets/deviance-prism-icon.png" height="15"> [pr00f](claude/pr00f/) · <img src="assets/deviance-prism-icon.png" height="15"> [m4nual](claude/m4nual/) · <img src="assets/deviance-prism-icon.png" height="15"> [v1tals](claude/v1tals/) · <img src="assets/deviance-prism-icon.png" height="15"> [git-postman](codex/git-postman/) · <img src="assets/deviance-prism-icon.png" height="15"> [pattern-architect](codex/pattern-architect/)
+**Start here** — the 6 of 14 I reach for most: <img src="assets/deviance-prism-icon.png" height="15"> [c0ntra](claude/c0ntra/) · <img src="assets/deviance-prism-icon.png" height="15"> [pr00f](claude/pr00f/) · <img src="assets/deviance-prism-icon.png" height="15"> [m4nual](claude/m4nual/) · <img src="assets/deviance-prism-icon.png" height="15"> [v1tals](claude/v1tals/) · <img src="assets/deviance-prism-icon.png" height="15"> [git-postman](codex/git-postman/) · <img src="assets/deviance-prism-icon.png" height="15"> [pattern-architect](codex/pattern-architect/)
 
 ## What this is
 
@@ -54,6 +54,10 @@ Evidence-first, read-only security assessment of a repository: current security 
 [![sp3c](assets/banners/sp3c.svg)](claude/sp3c/)
 
 The KERNEL-SPEC pattern: one executor-normative spec so agents can build a big system from the document alone, without the author in the loop. Every rule numbered and testable, silence becomes a seat-request instead of a guess, and amendments consolidate before they rot into two competing specs.
+
+[![d0nor](assets/banners/d0nor.svg)](claude/d0nor/)
+
+One-shot GitHub donor hunt: a deterministic CLI harvests, filters and ranks repositories by stars, freshness and licence, with README briefs, so the agent judges the shortlist inline instead of fanning out search agents.
 
 ### Codex CLI — `codex/`
 
@@ -105,7 +109,7 @@ These skills change *how* a task is done, so they shouldn't activate silently. [
 
 ## Status — honest
 
-These were extracted from a setup in daily use, not written for display. Several lean on other tools from that setup — m1nd, d0nor, askGOD, uiproof, a fast Codex worker, a local knowledge base. Where a skill does, it names the dependency and degrades with a note instead of failing: the default march runs without external search, the CLI falls back to a bundled script, the worker falls back to another model, the knowledge base clones itself.
+These were extracted from a setup in daily use, not written for display. Several lean on other tools from that setup — m1nd, askGOD, uiproof, a fast Codex worker, a local knowledge base. Where a skill does, it names the dependency and degrades with a note instead of failing: the default march runs without external search, the CLI falls back to a bundled script, the worker falls back to another model, the knowledge base clones itself. `d0nor`, which `c0ntra` uses to hunt donors, now ships here as its own skill with its CLI.
 
 The `m1nd-first` skill is not here. It ships with the m1nd repo it belongs to: https://github.com/maxkle1nz/m1nd
 

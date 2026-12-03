@@ -150,7 +150,7 @@ substituem prosa. Cada nó do mapa carrega informação que o texto não repete.
 
 - **LEVE (default):** o procedimento inteiro inline, sem busca externa.
 - **CHEIA** (a pedido, ou quando a ideia está virando pré-PRD): + caça a donors de licença
-  permissiva via `d0nor "<termos>"` (CLI one-shot, julga inline — nunca subagente pra isso) e,
+  permissiva via `d0nor "<termos>"` (CLI one-shot da skill [`d0nor`](../d0nor/), julga inline — nunca subagente pra isso) e,
   se preciso, `gh api repos/...` pra confirmar licença real. Se o CLI `d0nor` não estiver
   instalado, use `gh search repos` / `gh search code`. Donors só entram VERIFICADOS (lição do
   spike: triagem sem API alucina licença e stars). Donor é notícia boa — "isto já existe
