@@ -230,6 +230,18 @@ def g_sp3c():
         e.append(R(168, 182, 24, 22, SIGNAL))                # ratified seal
     return e
 
+def g_d0nor():
+    e = []
+    for i, x in enumerate([0, 46, 92, 138, 184]):            # the harvest: many repos, one row
+        e.append(R(x, 22, 35, 35, BONE if i != 3 else SIGNAL))
+    e.append(R(22, 92, 198, 13, BONE))                       # the funnel's wide lip
+    e.append(R(66, 127, 110, 13, BONE))                      # narrowing: dead, archived, low-star cut
+    e.append(R(103, 162, 36, 57, SIGNAL))                    # the donor that survives judgement
+    e.append(R(103, 186, 36, 9, VOID))                       # incision: judged inline
+    if DETAIL >= 2:
+        e.append(R(150, 206, 22, 13, BONE))                  # its licence, checked
+    return e
+
 GLYPHS = [
     ("c0ntra", g_c0ntra, "counterpoint before elaboration", "claude"),
     ("pr00f", g_pr00f, "prove first, design after", "claude"),
@@ -239,6 +251,7 @@ GLYPHS = [
     ("sc4le", g_sc4le, "scaling grounded in real cases", "claude"),
     ("the3y3", g_the3y3, "evidence-first security truth", "claude"),
     ("sp3c", g_sp3c, "one spec agents build from", "claude"),
+    ("d0nor", g_d0nor, "one-shot donor hunt", "claude"),
     ("proof-grown-systems", g_proofgrown, "systems grown from proof", "codex"),
     ("git-postman", g_gitpostman, "git with a reputation", "codex"),
     ("pattern-architect", g_pattern, "patterns made structural", "codex"),

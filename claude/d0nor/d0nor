@@ -1,0 +1,364 @@
+#!/bin/zsh
+# d0nor — one-shot GitHub donor-repo harvest.
+# Uma chamada: dispara multi-queries (um por termo, awesome, topics, code, mine) em
+# paralelo via gh, funde, deduplica, filtra por vida/estrelas/arquivamento, pontua por
+# valor de doação (donor-score) e devolve ranking pronto.
+# Uso: d0nor "<termo1>" ["<termo2>" ...] [--topic t]... [--code "<pat>"]... [--mine]
+#            [--lang L] [--min-stars N] [--months M] [--limit N] [--briefs [N]] [--json]
+set -u
+setopt null_glob
+
+QUERY=()
+TOPICS=()
+CODE=()
+MINE=0
+LANG_FILTER=""
+MIN_STARS=20
+MONTHS=18
+LIMIT=25
+JSON_OUT=0
+BRIEFS=0
+
+usage() {
+  cat <<'EOF'
+uso: d0nor "<termo1>" ["<termo2>"]... [flags]
+  --topic t       rede por topic curado (repetível)
+  --code "pat"    rede por conteúdo de código (repetível)
+  --mine          minera as top-2 awesome lists do resultado
+  --briefs [N]    anexa topics + README + sinais dos top-N (default 8)
+  --lang L        filtra por linguagem
+  --min-stars N   piso de estrelas (default 20)
+  --months M      só repos com push nos últimos M meses (default 18)
+  --limit N       tamanho do ranking (default 25)
+  --json          saída {meta, results} para consumo por agente
+exit: 0 ok · 1 todas as redes da onda 1 falharam (ou valor de flag ausente) · 2 uso inválido
+EOF
+}
+
+while (( $# )); do
+  case "$1" in
+    -h|--help)   usage; exit 0 ;;
+    --topic)     TOPICS+=("${2:?--topic exige valor}"); shift 2 ;;
+    --code)      CODE+=("${2:?--code exige valor}"); shift 2 ;;
+    --mine)      MINE=1; shift ;;
+    --lang)      LANG_FILTER="${2:?--lang exige valor}"; shift 2 ;;
+    --min-stars) MIN_STARS="${2:?--min-stars exige valor}"; shift 2 ;;
+    --months)    MONTHS="${2:?--months exige valor}"; shift 2 ;;
+    --limit)     LIMIT="${2:?--limit exige valor}"; shift 2 ;;
+    --briefs)    if [[ "${2:-}" == <-> ]]; then BRIEFS="$2"; shift 2; else BRIEFS=8; shift; fi ;;
+    --json)      JSON_OUT=1; shift ;;
+    --*)         echo "d0nor: flag desconhecida: $1" >&2; usage >&2; exit 2 ;;
+    *)           QUERY+=("$1"); shift ;;
+  esac
+done
+
+# Validação: flag numérica inválida NUNCA vira busca vazia/filtro desligado em silêncio.
+for v in "$MIN_STARS" "$MONTHS" "$LIMIT" "$BRIEFS"; do
+  [[ "$v" == <-> ]] || { echo "d0nor: valor numérico inválido: '$v'" >&2; exit 2; }
+done
+
+# fetch_retry <destfile> <cmd...> — roda cmd redirecionando stdout p/ destfile;
+# 3 tentativas, backoff progressivo (2s/4s/6s); sucesso = exit 0 E destfile não-vazio. Retorna 0/1.
+fetch_retry() {
+  local dest="$1"; shift
+  local try
+  for try in 1 2 3; do
+    if "$@" > "$dest" 2>/dev/null && [[ -s "$dest" ]]; then
+      return 0
+    fi
+    sleep $((try * 2))
+  done
+  return 1
+}
+
+# clean_readme <file> — remove linhas de imagem/badge (![, <img, shields.io) e
+# colapsa runs de linhas vazias num único vazio. Não trunca (corte é no chamador).
+clean_readme() {
+  grep -viE '!\[|<img|shields\.io' "$1" 2>/dev/null \
+    | awk '/^[[:space:]]*$/{b++; if (b<=1) print ""; next} {b=0; print}'
+}
+
+if (( ${#QUERY} == 0 )); then
+  usage >&2
+  exit 2
+fi
+
+CUTOFF=$(date -v-"${MONTHS}"m +%Y-%m-%d)
+FRESH3=$(date -v-3m +%Y-%m-%d)
+FRESH12=$(date -v-12m +%Y-%m-%d)
+FIELDS="fullName,stargazersCount,description,language,license,pushedAt,isArchived,isFork,url"
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+mkdir -p "$TMP/w1" "$TMP/xcode" "$TMP/xmine"
+
+typeset -a LANG_ARGS
+[[ -n "$LANG_FILTER" ]] && LANG_ARGS=(--language "$LANG_FILTER")
+
+# Normaliza a REST API (gh api repos/...) para o shape do gh search repos, marcando .via.
+NORM='{fullName:.full_name, stargazersCount:.stargazers_count, description:.description,
+       language:.language, license:(if .license then {key:.license.key} else null end),
+       pushedAt:.pushed_at, isArchived:.archived, isFork:.fork, url:.html_url, via:$via}'
+
+# Slurp tolerante: aceita arrays (search) e objetos (REST), ignora vazios/invalidos.
+MERGE='map(if type=="array" then . elif type=="object" then [.] else [] end) | add // []'
+
+# --- Onda 1: um network por termo (sinonimos = redes separadas) + awesome + topics ---
+# Cada rede roda em background COM retry DENTRO do subshell (fetch_retry 3x); rede que
+# falha as 3x deixa um marcador $TMP/fail_<nome> — contamos os marcadores após o wait
+# (não dá pra propagar contador entre subshells de background).
+qi=0
+for term in "${QUERY[@]}"; do
+  qi=$((qi+1))
+  # pushed:> na PRÓPRIA query: o orçamento de 30 resultados volta só com repos vivos.
+  ( fetch_retry "$TMP/w1/q$qi.json" gh search repos "$term pushed:>$CUTOFF" $LANG_ARGS --sort stars --limit 30 --json "$FIELDS" \
+      || touch "$TMP/fail_q$qi" ) &
+done
+# Lista awesome do dominio: so o PRIMEIRO termo. SEM pushed:> — lista é índice, não donor;
+# o --mine precisa dela no pool mesmo defasada (o filtro final segue governando o ranking).
+( fetch_retry "$TMP/w1/awesome.json" gh search repos "awesome ${QUERY[1]}" --sort stars --limit 10 --json "$FIELDS" \
+    || touch "$TMP/fail_awesome" ) &
+ti=0
+for t in "${TOPICS[@]:-}"; do
+  [[ -z "$t" ]] && continue
+  ti=$((ti+1))
+  ( fetch_retry "$TMP/w1/t$ti.json" gh search repos --topic "$t" "pushed:>$CUTOFF" $LANG_ARGS --sort stars --limit 30 --json "$FIELDS" \
+      || touch "$TMP/fail_t$ti" ) &
+done
+wait
+
+# Contabilidade honesta da onda 1: conta os marcadores de falha (null_glob → vazio = 0).
+typeset -a W1_FAILMARKS
+W1_FAILMARKS=("$TMP"/fail_*)
+W1_FAILS=${#W1_FAILMARKS}
+W1_TOTAL=$((qi + 1 + ti))
+
+# Pool corrente + lista de fullNames ja presentes (para nao refazer metadata).
+jq -s "$MERGE | unique_by(.fullName)" "$TMP/w1"/*.json > "$TMP/pool.json" 2>/dev/null || echo '[]' > "$TMP/pool.json"
+jq -r '.[].fullName' "$TMP/pool.json" 2>/dev/null | sort -u > "$TMP/present.txt"
+
+# --- Fase --code: cada pattern vira um code search; repos novos ganham metadata via REST ---
+# O endpoint de code search (motor legado) 503a com frequência: retry 3x, e falha vira
+# aviso explícito no rodapé — nunca silêncio.
+CODE_FAILS=0
+if (( ${#CODE} )); then
+  : > "$TMP/code_raw.txt"
+  for pat in "${CODE[@]:-}"; do
+    [[ -z "$pat" ]] && continue
+    ok=0
+    for try in 1 2 3; do
+      if gh search code "$pat" --limit 30 --json repository --jq '[.[].repository.nameWithOwner] | unique | .[]' >> "$TMP/code_raw.txt" 2>/dev/null; then
+        ok=1; break
+      fi
+      sleep $((try * 2))
+    done
+    (( ok )) || CODE_FAILS=$((CODE_FAILS+1))
+  done
+  # Novos (nao presentes), cap 20.
+  code_repos=("${(@f)$(sort -u "$TMP/code_raw.txt" | grep -vxF -f "$TMP/present.txt" | head -20)}")
+  n=0
+  for r in "${code_repos[@]:-}"; do
+    [[ -z "$r" ]] && continue
+    n=$((n+1))
+    gh api "repos/$r" 2>/dev/null | jq --arg via code "$NORM" > "$TMP/xcode/m$n.json" 2>/dev/null &
+    (( n % 8 == 0 )) && wait
+  done
+  wait
+  # Re-funde o pool para incluir os achados via code (para a fase --mine ver awesome de todos).
+  jq -s "$MERGE | unique_by(.fullName)" "$TMP/pool.json" "$TMP/xcode"/*.json > "$TMP/pool2.json" 2>/dev/null \
+    && mv "$TMP/pool2.json" "$TMP/pool.json"
+  jq -r '.[].fullName' "$TMP/pool.json" 2>/dev/null | sort -u > "$TMP/present.txt"
+fi
+
+# --- Fase --mine: minera as DUAS listas awesome de maior estrela achadas no pool ---
+# Cap TOTAL de 40 repos minerados somando ambas; exclui já-presentes e as próprias listas.
+MINE_STATE="off"
+if (( MINE )); then
+  MINE_STATE="on"
+  awe_lists=("${(@f)$(jq -r '
+    map(select(((.fullName//"")|ascii_downcase|contains("awesome"))
+            or ((.description//"")|ascii_downcase|contains("awesome"))))
+    | sort_by(-.stargazersCount) | .[0:2][].fullName // empty' "$TMP/pool.json" 2>/dev/null)}")
+  if (( ${#awe_lists} )); then
+    : > "$TMP/mine_candidates.txt"
+    : > "$TMP/awe_lists.txt"
+    mined_lists=0
+    for AWE in "${awe_lists[@]:-}"; do
+      [[ -z "$AWE" ]] && continue
+      print -r -- "$AWE" >> "$TMP/awe_lists.txt"
+      # gh api falha intermitente (0 bytes) — retry 3x antes de desistir.
+      : > "$TMP/readme.md"
+      for try in 1 2 3; do
+        gh api "repos/$AWE/readme" --jq .content 2>/dev/null | base64 -d > "$TMP/readme.md" 2>/dev/null
+        [[ -s "$TMP/readme.md" ]] && break
+        sleep $((try * 2))
+      done
+      [[ -s "$TMP/readme.md" ]] || continue
+      mined_lists=$((mined_lists+1))
+      # Extrai github.com/<owner>/<repo> unicos; remove gist antes; exclui blob/tree/paths de marketing.
+      sed -E 's#gist\.github\.com[^ )"'\''<>]*##g' "$TMP/readme.md" \
+        | grep -oE 'github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(/[A-Za-z0-9_./#-]*)?' \
+        | grep -viE '/blob/|/tree/' \
+        | sed -E 's#^github\.com/##; s#([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+).*$#\1#; s#\.git$##' \
+        | grep -viE '^(topics|sponsors|features|about|pricing|marketplace|settings|notifications|explore|orgs|users|search|collections|readme|apps)/' \
+        | grep -viE '\.(md|png|jpg|jpeg|svg|gif|json|ya?ml|txt)$' \
+        >> "$TMP/mine_candidates.txt"
+    done
+    if (( mined_lists )); then
+      # Dedup global + exclui as próprias listas e os já-presentes; cap 40 no TOTAL.
+      mine_repos=("${(@f)$(
+        sort -u "$TMP/mine_candidates.txt" \
+        | grep -vxF -f "$TMP/awe_lists.txt" \
+        | grep -vxF -f "$TMP/present.txt" \
+        | head -40
+      )}")
+      n=0
+      for r in "${mine_repos[@]:-}"; do
+        [[ -z "$r" ]] && continue
+        n=$((n+1))
+        gh api "repos/$r" 2>/dev/null | jq --arg via awesome "$NORM" > "$TMP/xmine/m$n.json" 2>/dev/null &
+        (( n % 8 == 0 )) && wait
+      done
+      wait
+      lbl="listas"; (( mined_lists == 1 )) && lbl="lista"
+      MINE_STATE="on (${mined_lists} ${lbl})"
+    else
+      MINE_STATE="FALHOU (readmes das awesome não vieram — re-rode)"
+    fi
+  else
+    MINE_STATE="on, sem awesome list no pool"
+  fi
+fi
+
+# --- Merge final + donor-score = stars * freshness * licbonus ---
+jq -s \
+  --arg cutoff "$CUTOFF" --arg f3 "$FRESH3" --arg f12 "$FRESH12" \
+  --argjson min "$MIN_STARS" --argjson lim "$LIMIT" "
+  ($MERGE)
+  | unique_by(.fullName)
+  | map(select((.isArchived | not) and .stargazersCount >= \$min and (.pushedAt >= \$cutoff)))
+  | map(. + {score: (
+        .stargazersCount
+        * (if .pushedAt >= \$f3 then 1.3 elif .pushedAt >= \$f12 then 1.0 else 0.6 end)
+        * ((.license.key // \"\") as \$k
+           | ([\"mit\",\"apache-2.0\",\"bsd-2-clause\",\"bsd-3-clause\",\"cc0-1.0\",\"mpl-2.0\",\"unlicense\",\"isc\"]) as \$ok
+           | if \$k == \"\" then 0.7 elif (\$ok | index(\$k)) then 1.15 else 1.0 end)
+      )})
+  | sort_by(-.score)
+  | .[:\$lim]
+" "$TMP/w1"/*.json "$TMP/xcode"/*.json "$TMP/xmine"/*.json > "$TMP/merged.json" 2>/dev/null
+[[ -s "$TMP/merged.json" ]] || echo '[]' > "$TMP/merged.json"
+
+# --- Fase --briefs: para os top-N do ranking, puxa topics (repos/<full>) + README ---
+# Em lotes de 8, com retry 3x cada; README que não vier após retry vira "(readme indisponível)".
+BRIEF_NAMES=()
+if (( BRIEFS > 0 )); then
+  mkdir -p "$TMP/briefs"
+  BRIEF_NAMES=("${(@f)$(jq -r ".[:${BRIEFS}][].fullName // empty" "$TMP/merged.json" 2>/dev/null)}")
+  n=0
+  for bn in "${BRIEF_NAMES[@]:-}"; do
+    [[ -z "$bn" ]] && continue
+    n=$((n+1))
+    (
+      safe=${bn//\//_}
+      fetch_retry "$TMP/briefs/$safe.repo.json" gh api "repos/$bn" || : > "$TMP/briefs/$safe.repo.json"
+      : > "$TMP/briefs/$safe.readme.txt"
+      for try in 1 2 3; do
+        gh api "repos/$bn/readme" --jq .content 2>/dev/null | base64 -d > "$TMP/briefs/$safe.readme.txt" 2>/dev/null
+        [[ -s "$TMP/briefs/$safe.readme.txt" ]] && break
+        sleep $((try * 2))
+      done
+    ) &
+    (( n % 8 == 0 )) && wait
+  done
+  wait
+fi
+
+# Estado das redes — computado ANTES da saída (os dois modos usam; --json nunca fica cego).
+CODE_STATE="${#CODE} code"
+(( CODE_FAILS )) && CODE_STATE="${#CODE} code (${CODE_FAILS} FALHOU: 503 do GitHub — re-rode)"
+
+if (( JSON_OUT )); then
+  if (( BRIEFS > 0 )); then
+    # Monta um mapa fullName -> {topics, brief} só p/ os top-N e funde no merged.
+    : > "$TMP/briefs_ndjson"
+    for bn in "${BRIEF_NAMES[@]:-}"; do
+      [[ -z "$bn" ]] && continue
+      safe=${bn//\//_}
+      topics_json=$(jq -c '.topics // []' "$TMP/briefs/$safe.repo.json" 2>/dev/null)
+      [[ -z "$topics_json" || "$topics_json" == "null" ]] && topics_json='[]'
+      # Sinais que o payload repos/<full> JÁ pagou — custo zero de rede.
+      sig_json=$(jq -c '{issues:.open_issues_count, forks:.forks_count, watchers:.subscribers_count, size_kb:.size, criado:((.created_at // "")[:10])}' "$TMP/briefs/$safe.repo.json" 2>/dev/null)
+      [[ -z "$sig_json" || "$sig_json" == "null" ]] && sig_json='{}'
+      if [[ -s "$TMP/briefs/$safe.readme.txt" ]]; then
+        raw=$(clean_readme "$TMP/briefs/$safe.readme.txt"); brief=${raw[1,1200]}
+      else
+        brief="(readme indisponível)"
+      fi
+      jq -cn --arg fn "$bn" --argjson tp "$topics_json" --argjson sg "$sig_json" --arg br "$brief" \
+        '{fullName:$fn, topics:$tp, signals:$sg, brief:$br}' >> "$TMP/briefs_ndjson"
+    done
+    jq -s 'INDEX(.fullName)' "$TMP/briefs_ndjson" > "$TMP/briefs_map.json" 2>/dev/null
+    [[ -s "$TMP/briefs_map.json" ]] || echo '{}' > "$TMP/briefs_map.json"
+    jq --slurpfile bm "$TMP/briefs_map.json" '
+      ($bm[0] // {}) as $m
+      | map(.score = (.score | . * 10 | round / 10))
+      | map(. + ($m[.fullName] // {}))' "$TMP/merged.json" > "$TMP/results.json"
+  else
+    jq 'map(.score = (.score | . * 10 | round / 10))' "$TMP/merged.json" > "$TMP/results.json"
+  fi
+  # Envelope {meta, results}: cobertura e falhas viajam JUNTO com os dados — nunca silêncio.
+  jq -n --slurpfile r "$TMP/results.json" \
+    --argjson termos "${#QUERY}" --argjson topics "${#TOPICS}" --argjson ncode "${#CODE}" \
+    --argjson code_fails "$CODE_FAILS" --argjson w1_fails "$W1_FAILS" --argjson w1_total "$W1_TOTAL" \
+    --arg mine "$MINE_STATE" --arg cutoff "$CUTOFF" --argjson min_stars "$MIN_STARS" '
+    {meta: {
+       filtro: {min_stars: $min_stars, push_desde: $cutoff},
+       redes: {termos: $termos, topics: $topics, code: $ncode, mine: $mine},
+       falhas: {onda1: "\($w1_fails)/\($w1_total)", code: $code_fails},
+       cobertura_parcial: (($w1_fails + $code_fails) > 0)
+     },
+     results: ($r[0] // [])}'
+else
+  jq -r '.[]
+    | (if (((.fullName//"")|ascii_downcase|contains("awesome"))
+        or ((.description//"")|ascii_downcase|contains("awesome"))) then "📚 " else "" end) as $pre
+    | [
+        "\($pre)\(.stargazersCount)★",
+        .fullName,
+        "[\(.language // "?")]",
+        "lic:\(.license.key // "NONE")",
+        "push:\(.pushedAt[:10])",
+        (if .via then "via:\(.via)" else empty end),
+        (if .isFork then "fork!" else empty end),
+        (.description // "" | .[0:110])
+      ] | join("  ")' "$TMP/merged.json"
+  echo "---"
+  echo "$(jq length "$TMP/merged.json") candidatos | filtro: ≥${MIN_STARS}★, push ≥ ${CUTOFF}, não-arquivado | redes: ${#QUERY} termos, ${#TOPICS} topics, ${CODE_STATE}, mine ${MINE_STATE}"
+  (( W1_FAILS )) && echo "ATENÇÃO: ${W1_FAILS} rede(s) da onda 1 falharam — cobertura parcial, re-rode"
+  # --- Briefs: uma seção por repo dos top-N (topics + README limpo, 1200 chars) ---
+  if (( BRIEFS > 0 )); then
+    for bn in "${BRIEF_NAMES[@]:-}"; do
+      [[ -z "$bn" ]] && continue
+      safe=${bn//\//_}
+      stars=$(jq -r --arg fn "$bn" 'map(select(.fullName==$fn))[0].stargazersCount // "?"' "$TMP/merged.json" 2>/dev/null)
+      lic=$(jq -r --arg fn "$bn" 'map(select(.fullName==$fn))[0] | (.license.key // "NONE")' "$TMP/merged.json" 2>/dev/null)
+      topics=$(jq -r '(.topics // []) | join(", ")' "$TMP/briefs/$safe.repo.json" 2>/dev/null)
+      [[ -z "$topics" ]] && topics="—"
+      sig=$(jq -r '"issues:\(.open_issues_count) · forks:\(.forks_count) · watchers:\(.subscribers_count) · \(.size) KB · criado:\((.created_at // "?")[:7])"' "$TMP/briefs/$safe.repo.json" 2>/dev/null)
+      echo ""
+      echo "===== ${bn} (${stars}★, ${lic}) ====="
+      echo "topics: ${topics}"
+      [[ -n "$sig" ]] && echo "sinais: ${sig}"
+      if [[ -s "$TMP/briefs/$safe.readme.txt" ]]; then
+        raw=$(clean_readme "$TMP/briefs/$safe.readme.txt")
+        print -r -- "${raw[1,1200]}"
+      else
+        echo "(readme indisponível)"
+      fi
+    done
+  fi
+fi
+
+# Exit code honesto: 1 = a onda 1 inteira caiu (não houve busca de verdade); 0 = ok.
+(( W1_FAILS == W1_TOTAL )) && exit 1
+exit 0
