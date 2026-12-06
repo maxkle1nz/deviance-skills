@@ -35,6 +35,8 @@ Prove first, design after: an isolated lab whose contract battery starts red bef
 
 A handoff protocol that turns a session's state, access map, proof standard, and next-agent prompt into a file the next chat or agent reads first; ships a backup-first cleanup mode and a `pathos` CLI.
 
+The [standalone PATHOS repository](https://github.com/maxkle1nz/pathos) is the home of the continuous memory runtime, usage estimates and PATHOS PANNEL. Read the full guide in [English](https://github.com/maxkle1nz/pathos/blob/main/README.md) or [Português (Brasil)](https://github.com/maxkle1nz/pathos/blob/main/README.pt-BR.md).
+
 [![m4nual](assets/banners/m4nual.svg)](claude/m4nual/)
 
 Builds the canonical operations book of a system from one source — a greppable `MANUAL.md` for agents plus a generated human page — with typed anchors that must grep against the real code.
