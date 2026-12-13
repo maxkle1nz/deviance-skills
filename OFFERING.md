@@ -10,7 +10,7 @@ These skills are useful because they change *how* a task is done — not just wh
 
 ## The rule
 
-- **You named it → just use it.** "use c0ntra", "run the3y3", "fastlane this" — no question, go.
+- **You named it → just use it.** "use c0ntra", "run the3y3", "use git-postman" — no question, go.
 - **Strong match + real cost of the wrong method → offer once, then wait.** Name the skill, say in one line what it would change, and let the owner say yes or no.
 - **Everything else → don't ask.** Loose keyword, factual Q&A, a microedit, a formatting pass, a task whose method is already decided — silence is the right move.
 
@@ -25,18 +25,11 @@ Signal → skill → what to say. The `SKILL.md` stays the authority on *when*; 
 | Strong task signal | Skill | Offer copy | Don't offer when |
 |---|---|---|---|
 | Raw product/feature/architecture brainstorm | `c0ntra` | "This is c0ntra-shaped — want a counterpoint pass before I build inside your framing?" | factual Q&A · direct execution · a design already ratified |
-| New exploratory feature with a cheap oracle and cheap isolation | `pr00f` | "This looks like pr00f — want an isolated prove-first spike before we design?" | CRUD · obvious implementation · landing to production |
 | Long session handoff; parallel chats or worktrees drifting | `pathos` | "Want a PATHOS handoff written before we continue?" | a one-off summary · a tiny task |
-| "How do I operate / control this system?" | `m4nual` | "Want a MANUAL built for this system — one greppable book plus a human page?" | living session state · agent work-rules (AGENTS.md) |
-| ~5 merges in, before a gate, or "how's the code?" | `v1tals` | "Time for a v1tals checkup? It ends in dispatched fixes, not a report." | a single bug · a one-diff review |
 | "How do I scale X?", a bottleneck, "who already solved this?" | `sc4le` | "Want a sc4le answer grounded in who already got paged for it?" | implementing the change · library/API docs |
 | Security audit, threat model, "is this safe to ship?" | `the3y3` | "Want a the3y3 read-only security pass before this ships?" | ordinary implementation · generic code review |
-| Executors will build a big system from a document alone; amendments piling up | `sp3c` | "Want a KERNEL-SPEC so executors build from one doc without guessing?" | living state · runbooks · product PRDs |
-| Turn an idea or prototype into a proven system from a contract | `proof-grown-systems` | "Want to grow this from a contract, with proof at every step?" | one-off scripts · throwaway prototypes |
+| Find reference repositories for a specific implementation | `d0nor` | "Want a shortlist of relevant GitHub projects with license and activity details?" | a known repository · a question about one API |
 | Commit, PR, release notes, README or public repo copy | `git-postman` | "This touches public reputation — want git-postman to guard the wording?" | private scratch · a local note nobody reads |
-| Turn an idea into a reusable generator or taste direction | `pattern-architect` | "Want to build the generator behind this instead of a one-off?" | straightforward implementation · a single concrete deliverable |
-| Big project, parallel Codex lanes under one director | `universal-triple-flow` | "Big enough for parallel lanes — want the triple-flow setup?" | single-agent work · tiny one-file tasks |
-| Parent burning reasoning on mechanical edits; bounded slices | `fastlane` | "Want to fastlane the mechanical part to a worker and keep judgment here?" | trivial edits · no checkable proof · unbounded work |
 
 ## Turn it on
 
