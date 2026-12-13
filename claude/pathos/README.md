@@ -12,7 +12,7 @@ A long human+agent session builds up state, access paths, a proof standard, know
 
 ## When it fires
 
-When you're handing off, coordinating parallel sessions, or fighting drift between worktrees. Not for an operations runbook — that's m4nual.
+When you're handing off, coordinating parallel sessions, or fighting drift between worktrees. Use a separate runbook for operating procedures.
 
 ## Install
 

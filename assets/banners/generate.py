@@ -78,14 +78,6 @@ def g_c0ntra():
         e.append(R(213, 158, 16, 13, SIGNAL))                # counter's reply at frame foot
     return e
 
-def g_pr00f():
-    e = []
-    e.append(RO(46, 46, 149, 149, BONE, 13))                 # the gate
-    e.append(R(0, 108, 242, 22, SIGNAL))                     # proof passes through
-    e.append(R(46, 104, 149, 4, VOID))                       # incision above
-    e.append(R(84, 84, 57, 57, BONE))                        # the proven core... placed after render check
-    return e
-
 def g_pathos():
     e = []
     for i, x in enumerate([0, 92, 184]):
@@ -98,44 +90,6 @@ def g_pathos():
         e.append(R(233, 112, 9, 9, SIGNAL))                  # exit mark
     return e
 
-def g_m4nual():
-    e = []
-    ys, y = [], 30
-    for hh in [13, 22, 35, 22, 13]:
-        ys.append((y, hh)); y += hh + 13
-    total = y - 13
-    off = (242 - total) / 2
-    for (yy, hh) in ys:
-        e.append(R(35, yy + off + 60, 172, hh, BONE))        # spines
-    e.append(R(112, 60, 13, 182, SIGNAL))                    # canonical spine rail (vertical)
-    for (yy, hh) in ys:
-        e.append(R(112, yy + off + 60 + hh/2 - 3, 13, 6, VOID))
-    return e
-
-def g_v1tals():
-    e = []
-    base = 175
-    segs = [(0,35,0),(35,35,-35),(70,35,0),(105,30,-92),(135,30,0),(165,30,-22),(195,47,0)]
-    prev = 0
-    pts = []
-    for (x0, wdt, lvl) in segs:
-        pts.append((x0, base+prev, x0, base+lvl))
-        pts.append((x0, base+lvl, x0+wdt, base+lvl))
-        prev = lvl
-    for (xa, ya, xb, yb) in pts:
-        if xa == xb:
-            y0, y1 = sorted((ya, yb))
-            e.append(R(xa, y0, 9, y1-y0+9, BONE))
-        else:
-            e.append(R(xa, ya, xb-xa, 9, BONE))
-    e.append(R(105, base-92, 9, 92+9, SIGNAL))                 # peak rise is signal
-    e.append(R(105, base-92, 30, 9, SIGNAL))                   # peak plateau
-    e.append(R(135, base-92, 9, 92-22+9, SIGNAL))              # peak fall to next level
-    if DETAIL >= 2:
-        e.append(R(0, base+44, 242, 2, STEELD))                # baseline reference
-        e.append(R(105, base+44, 39, 4, SIGNAL, 0.9))          # peak footprint tick
-    return e
-
 def g_sc4le():
     e = []
     heights = [22, 35, 57, 92, 149]
@@ -146,20 +100,6 @@ def g_sc4le():
     e.append(rail(121, 100, 290, 9))                          # growth rail across tops
     return e
 
-def g_proofgrown():
-    e = []
-    e.append(R((242-206)/2, 220, 206, 22, STEELD))            # bedrock, visible
-    y = 220
-    for wdt in [149, 92, 57, 35]:
-        y -= 35
-        e.append(R((242-wdt)/2, y, wdt, 35, BONE))            # seated steps, no gaps
-    e.append(R((242+57)/2 + 13, 220-70-35, 35, 35, SIGNAL))   # next stone arriving at level 3
-    if DETAIL >= 2:
-        e.append(R((242-149)/2, 220-35, 149, 4, VOID))        # mortar seams
-        e.append(R((242-92)/2, 220-70, 92, 4, VOID))
-        e.append(R((242-57)/2, 220-105, 57, 4, VOID))
-    return e
-
 def g_gitpostman():
     e = []
     e.append(RO(35, 62, 172, 118, BONE, 9))                  # envelope body
@@ -168,40 +108,6 @@ def g_gitpostman():
     e.append(R(35+172-9-31, 62+9+9, 27, 27, SIGNAL))          # stamp inside, clear of stroke
     e.append(R(35+172-40, 62, 22, 9, VOID))                   # rail incision in top stroke
     return e
-
-def g_pattern():
-    e = []
-    cell, gap = 57, 13
-    x0 = (242 - (3*cell + 2*gap)) / 2
-    for r in range(3):
-        for c in range(3):
-            x, y = x0 + c*(cell+gap), x0 + r*(cell+gap)
-            if (r, c) == (1, 1): e.append(R(x, y, cell, cell, BONE))
-            elif (r, c) == (0, 2): e.append(R(x + 18, y - 14, cell, cell, SIGNAL))
-            else: e.append(RO(x, y, cell, cell, STEELD, 6))
-    return e
-
-def g_tripleflow():
-    e = []
-    for i, y in enumerate([70, 116, 162]):
-        e.append(R(0, y, 130, 13, BONE))                     # three lanes
-    e.append(RO(150, 62, 92, 118, BONE, 9))                  # director frame
-    e.append(R(130, 116, 20, 13, BONE))
-    e.append(R(233, 114, 30, 13, SIGNAL))                    # single output leaves the frame
-    if DETAIL >= 2:
-        e.append(R(130, 70, 20, 13, STEEL, 0.6))
-        e.append(R(130, 162, 20, 13, STEEL, 0.6))
-    return e
-
-def g_fastlane():
-    e = []
-    e.append(R(0, 108, 242, 26, BONE))                       # base lane
-    e.append(rail(90, 121, 300, 22))                          # twin rails of the mark
-    e.append(rail(150, 121, 300, 13))
-    e.append(R(44, 108, 13, 26, VOID))                        # rhythm cuts in lane
-    e.append(R(185, 108, 13, 26, VOID))
-    return e
-
 
 def g_the3y3():
     e = []
@@ -214,20 +120,6 @@ def g_the3y3():
     if DETAIL >= 2:
         for i in range(4):
             e.append(R(52 + i*38, 178, 22, 4, STEEL, 0.9))    # evidence ticks below
-    return e
-
-def g_sp3c():
-    e = []
-    e.append(RO(30, 24, 182, 194, BONE, 8))                  # the spec document
-    e.append(R(50, 44, 8, 156, SIGNAL))                      # the numbered rule column (R<n>)
-    ys = [52, 84, 116, 148, 180]
-    ws = [128, 96, 128, 74, 108]
-    for i, y in enumerate(ys):
-        col = SIGNAL if i == 2 else BONE                     # one rule is normative (prevails)
-        e.append(R(66, y, ws[i], 12, col))                   # a numbered, testable rule
-        e.append(R(50, y + 1, 8, 8, VOID))                   # the number incised on the spine
-    if DETAIL >= 2:
-        e.append(R(168, 182, 24, 22, SIGNAL))                # ratified seal
     return e
 
 def g_d0nor():
@@ -244,19 +136,11 @@ def g_d0nor():
 
 GLYPHS = [
     ("c0ntra", g_c0ntra, "counterpoint before elaboration", "claude"),
-    ("pr00f", g_pr00f, "prove first, design after", "claude"),
     ("pathos", g_pathos, "continuity across sessions", "claude"),
-    ("m4nual", g_m4nual, "the operations book", "claude"),
-    ("v1tals", g_v1tals, "repo health checkup", "claude"),
     ("sc4le", g_sc4le, "scaling grounded in real cases", "claude"),
     ("the3y3", g_the3y3, "evidence-first security truth", "claude"),
-    ("sp3c", g_sp3c, "one spec agents build from", "claude"),
     ("d0nor", g_d0nor, "one-shot donor hunt", "claude"),
-    ("proof-grown-systems", g_proofgrown, "systems grown from proof", "codex"),
     ("git-postman", g_gitpostman, "git with a reputation", "codex"),
-    ("pattern-architect", g_pattern, "patterns made structural", "codex"),
-    ("universal-triple-flow", g_tripleflow, "one director, parallel lanes", "codex"),
-    ("fastlane", g_fastlane, "delegation control protocol", "codex"),
 ]
 
 def banner(idx, name, glyph_fn, tagline, harness):
